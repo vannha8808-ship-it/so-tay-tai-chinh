@@ -150,12 +150,18 @@ function buildICS(){
   const ymd=d=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());
   const clean=t=>String(t).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
   const before=S.remind.before||1;
-  const ev=(id,date,title,desc)=>{const e=new Date(date.getTime()+864e5);return ['BEGIN:VEVENT','UID:'+id+'@sotay-tc','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+ymd(date),'DTEND;VALUE=DATE:'+ymd(e),'SUMMARY:'+clean(title),'DESCRIPTION:'+clean(desc),'TRANSP:TRANSPARENT',
+  const ev=(id,date,title,desc,count)=>{const e=new Date(date.getTime()+864e5);return ['BEGIN:VEVENT','UID:'+id+'@sotay-tc','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+ymd(date),'DTEND;VALUE=DATE:'+ymd(e)].concat(count>1?['RRULE:FREQ=MONTHLY;COUNT='+count]:[]).concat(['SUMMARY:'+clean(title),'DESCRIPTION:'+clean(desc),'TRANSP:TRANSPARENT',
     'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(title),'TRIGGER:-P'+(before>1?(before-1)+'D':'')+'T15H','END:VALARM',
-    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(title),'TRIGGER:PT8H','END:VALARM','END:VEVENT'].join('\r\n');};
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(title),'TRIGGER:PT8H','END:VALARM','END:VEVENT']).join('\r\n');};
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SoTayTC//VI','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Trả nợ'];
-  S.debts.forEach(d=>occurrences(d,d.group==='personal'?11:24).forEach((o,i)=>L.push(ev(d.id+'-'+ymd(o.date),o.date,'💳 Trả '+d.name+(d.group==='personal'?' (theo kế hoạch)':' – '+fmt(o.amount)+'đ'),'Kỳ còn lại: '+(occurrences(d,24).length-i)+'. Trả xong nhớ bấm "Đã trả" trong Sổ tay TC.'))));
-  if(S.remind.payday&&S.debtBudget){let k=curKey();for(let i=0;i<13;i++){const dt=dueDateOf(k,S.payDay||27);if(dt>=new Date(today()+'T00:00:00'))L.push(ev('payday-'+ymd(dt),dt,'💰 Lương về: chuyển '+fmt(S.debtBudget)+'đ trả nợ','Sinh hoạt cả kỳ: '+fmt(S.livingBudget)+'đ. Không vay thêm.'));k=nextKey(k);}}
+  // Mỗi khoản nợ = 1 sự kiện lặp lại hằng tháng (ít mục, dễ thêm từng cái)
+  S.debts.forEach(d=>{const occ=occurrences(d,d.group==='personal'?11:24);if(!occ.length)return;
+    const title='💳 Trả '+d.name+(d.group==='personal'?' (theo kế hoạch)':' – '+fmt(Math.min(d.monthly,d.remain))+'đ');
+    const desc='Lặp hằng tháng, '+occ.length+' kỳ. Trả xong bấm "Đã trả" trong Sổ tay TC.';
+    if(d.lastDate&&occ.length>1){L.push(ev(d.id+'-r',occ[0].date,title,desc,occ.length-1));const o=occ[occ.length-1];L.push(ev(d.id+'-last',o.date,'💳 Trả '+d.name+' (kỳ cuối) – '+fmt(o.amount)+'đ','Kỳ cuối cùng.',1));}
+    else L.push(ev(d.id+'-r',occ[0].date,title,desc,occ.length));});
+  if(S.remind.payday&&S.debtBudget){let k=curKey(),dt=dueDateOf(k,S.payDay||27);if(dt<new Date(today()+'T00:00:00'))dt=dueDateOf(nextKey(k),S.payDay||27);
+    L.push(ev('payday-r',dt,'💰 Lương về: chuyển '+fmt(S.debtBudget)+'đ trả nợ','Sinh hoạt cả kỳ: '+fmt(S.livingBudget)+'đ. Không vay thêm.',12));}
   L.push('END:VCALENDAR');return L.join('\r\n').split('\r\n').map(l=>{const a=[...l],o=[];while(a.length>60)o.push(a.splice(0,60).join(''));o.push(a.join(''));return o.join('\r\n ');}).join('\r\n');}
 function dueList(){const k=curKey(),pd=S.payDay||27;
   return S.debts.filter(d=>d.remain>0&&d.monthly>0&&(!d.from||d.from<=k)).map(d=>({...d,done:!!S.paid[k+'|'+d.id],ord:d.day>=pd?d.day-pd:d.day+31})).sort((a,b)=>a.ord-b.ord);}
@@ -210,7 +216,7 @@ function vDebt(){
   return `<div class="card"><h2>⏰ Lịch nhắc 35 ngày tới</h2>${up}
     ${noDay?`<p class="note">⚠️ ${noDay} khoản chưa có ngày đến hạn – bấm "Sửa" để thêm, nếu không sẽ không được nhắc.</p>`:''}
     <button class="btn" data-act="ics" style="width:100%;margin-top:8px">📅 Thêm lịch nhắc vào Lịch iPhone</button>
-    <p class="note">Lịch iPhone sẽ báo ${S.remind.before||1} ngày trước (9:00) và sáng ngày đến hạn (8:00), kể cả khi không mở ứng dụng. Khi thêm/sửa khoản nợ, bấm lại nút này (xóa lịch "Trả nợ" cũ trước để tránh trùng).</p></div>
+    <p class="note">Lịch iPhone sẽ báo ${S.remind.before||1} ngày trước (9:00) và sáng ngày đến hạn (8:00), kể cả khi không mở ứng dụng. Mở file → chạm từng mục → "Thêm vào Lịch" (mỗi mục tự lặp hằng tháng). Khi sửa khoản nợ, xóa sự kiện cũ rồi thêm lại.</p></div>
   <div class="card"><h2>Cần trả kỳ ${cycleLabel(k)}</h2>${due}</div>
   <div class="card"><h2>Nợ có lãi · ${fmtM(sum('app'))}</h2>${grp('app')}</div>
   <div class="card"><h2>Nợ cá nhân (0%) · ${fmtM(sum('personal'))}</h2>${grp('personal')}
