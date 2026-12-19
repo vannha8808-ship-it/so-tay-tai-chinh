@@ -94,7 +94,7 @@ function ask(title,fields,okText='Lưu',danger=false){ // fields: [{name,label,v
   return new Promise(res=>{
     mbox.innerHTML=`<h2>${esc(title)}</h2>`+fields.map((f,i)=>f.type==='text-only'?`<div class="note" style="font-size:14px;color:var(--ink)">${esc(f.label)}</div>`:
       `<label>${esc(f.label)}${f.options?`<select id="mf${i}">${f.options.map(o=>`<option ${o===f.value?'selected':''}>${esc(o)}</option>`).join('')}</select>`:
-      `<input id="mf${i}" value="${esc(f.value??'')}" ${f.type?`type="${f.type}"`:''} inputmode="${f.money?'decimal':'text'}">`}</label>`).join('')+
+      f.type==='textarea'?`<textarea id="mf${i}" placeholder="${esc(f.ph||'')}" style="min-height:160px"></textarea>`:`<input id="mf${i}" value="${esc(f.value??'')}" ${f.type?`type="${f.type}"`:''} inputmode="${f.money?'decimal':'text'}">`}</label>`).join('')+
       `<div class="acts"><button class="btn ghost" id="mc">Hủy</button><button class="btn ${danger?'red':''}" id="mo">${esc(okText)}</button></div>`;
     modal.classList.add('show');
     const first=mbox.querySelector('input');if(first)setTimeout(()=>first.focus(),50);
@@ -138,8 +138,8 @@ let tab='home';
 
 /* ========== Views ========== */
 function vWelcome(){return `<div class="card"><h2>Chào bạn 👋</h2><p style="margin-top:0">Bắt đầu bằng một trong hai cách:</p>
-  <div style="display:grid;gap:10px"><label class="btn" style="text-align:center">Khôi phục từ file sao lưu (.json)<input type="file" accept=".json,application/json" class="hidden" data-act="import"></label>
-  <button class="btn ghost" data-act="setup">Tự nhập từ đầu</button></div>
+  <div style="display:grid;gap:10px"><label class="btn" style="text-align:center">Khôi phục từ file sao lưu (.json)<input type="file" class="hidden" data-act="import"></label>
+  <button class="btn ghost" data-act="paste">Dán dữ liệu sao lưu</button><button class="btn ghost" data-act="setup">Tự nhập từ đầu</button></div>
   <p class="note">Dữ liệu chỉ lưu trong ứng dụng trên điện thoại này, không gửi đi đâu.</p></div>`;}
 function vHome(){
   if(!S.started)return vWelcome();
@@ -227,8 +227,8 @@ function vNote(){
     <button class="btn ghost">Lưu cài đặt</button></form></div>
   <div class="card"><h2>Sao lưu</h2><div style="display:flex;gap:8px;flex-wrap:wrap">
     <button class="btn" data-act="export">Sao lưu dữ liệu</button>
-    <label class="btn ghost">Khôi phục<input type="file" accept=".json,application/json" class="hidden" data-act="import"></label>
-    <button class="btn red" data-act="reset">Xóa hết</button></div>
+    <label class="btn ghost">Khôi phục<input type="file" class="hidden" data-act="import"></label>
+    <button class="btn ghost" data-act="paste">Dán dữ liệu</button><button class="btn ghost" data-act="copy">Sao chép dữ liệu</button><button class="btn red" data-act="reset">Xóa hết</button></div>
     <p class="note">🔒 Dữ liệu chỉ nằm trong ứng dụng trên máy này. Sao lưu mỗi tháng và lưu file vào Tệp/iCloud. Xóa ứng dụng khỏi màn hình chính sẽ mất dữ liệu.</p></div>`;
 }
 
@@ -264,6 +264,8 @@ const A={
     try{const file=new File([txt],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return;}}catch(e){if(e.name==='AbortError')return;}
     try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Đã tạo file sao lưu');}catch(e){toast('Không tạo được file');}
   },
+  async paste(){const r=await ask('Dán dữ liệu sao lưu',[{name:'t',type:'textarea',label:'Dán toàn bộ nội dung (bắt đầu bằng {)',ph:'{"payDay":27,...}'}],'Khôi phục');if(!r)return;loadText(r.t);},
+  async copy(){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('Đã sao chép – dán vào Ghi chú/Notes để lưu');}catch(e){toast('Không sao chép được');}},
   async reset(){if(await confirmBox('Xóa TOÀN BỘ dữ liệu? Hãy sao lưu trước.','Xóa hết')){S=defaults();save();tab='home';render();}}
 };
 const FORMS={
@@ -276,8 +278,8 @@ const FORMS={
   settings(f){S.income=parseMoney(f.income);S.payDay=Math.min(28,Math.max(1,parseInt(f.payDay)||27));S.debtBudget=parseMoney(f.debtBudget);S.livingBudget=parseMoney(f.livingBudget);
     S.funds.dp.target=parseMoney(f.dpT)||S.funds.dp.target;S.funds.goal.target=parseMoney(f.goalT)||S.funds.goal.target;S.started=true;toast('Đã lưu cài đặt');}
 };
-function importFile(inp){const file=inp.files[0];if(!file)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||!Array.isArray(d.debts))throw 0;S={...defaults(),...d,started:true};save();tab='home';render();toast('Đã khôi phục dữ liệu');}catch(e){toast('File không hợp lệ');}};r.readAsText(file);}
+function loadText(txt){try{txt=String(txt||'').trim();const i=txt.indexOf('{'),j=txt.lastIndexOf('}');const d=JSON.parse(txt.slice(i,j+1));if(!d||!Array.isArray(d.debts))throw 0;S={...defaults(),...d,started:true};save();tab='home';render();toast('Đã khôi phục dữ liệu ✅');}catch(e){toast('Dữ liệu không hợp lệ – hãy dán đủ từ { đến }');}}
+function importFile(inp){const file=inp.files[0];if(!file)return;const r=new FileReader();r.onload=()=>loadText(r.result);r.readAsText(file);inp.value='';}
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;render();scrollTo(0,0);return;}
