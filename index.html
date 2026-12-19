@@ -116,6 +116,9 @@ function defaults(){
 }
 let S=null;try{S=JSON.parse(localStorage.getItem(KEY));}catch(e){}
 if(!S||!S.debts)S=defaults();
+// Chuẩn hóa dữ liệu
+/* (đã gỡ) */
+if(S.remind===undefined)S.remind={payday:true,before:1};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('Không lưu được dữ liệu!');}}
 // Xin trình duyệt giữ dữ liệu lâu dài
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
@@ -127,6 +130,33 @@ const totalPaid=()=>S.payments.reduce((a,p)=>a+p.amount,0);
 const fundTotal=()=>S.funds.dp.balance+S.funds.goal.balance;
 const spentBy=k=>{const o={};S.expenses.filter(e=>cycleKey(e.date)===k).forEach(e=>o[e.cat]=(o[e.cat]||0)+e.amount);return o;};
 const spentTotal=k=>Object.values(spentBy(k)).reduce((a,b)=>a+b,0);
+/* ---- Lịch đến hạn ---- */
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+function dueDateOf(k,day){const pd=S.payDay||27;let [y,m]=k.split('-').map(Number);if(day>=pd){m--;if(m<1){m=12;y--;}}const dim=new Date(y,m,0).getDate();return new Date(y,m-1,Math.min(day,dim));}
+const nextKey=k=>{let [y,m]=k.split('-').map(Number);m++;if(m>12){m=1;y++;}return y+'-'+pad(m);};
+function occurrences(d,max=24){ // các kỳ còn lại của một khoản nợ
+  if(!(d.remain>0&&d.monthly>0&&d.day>0))return [];
+  let k=curKey();if(d.from&&d.from>k)k=d.from;if(S.paid[k+'|'+d.id])k=nextKey(k);
+  const n=Math.min(max,Math.max(1,Math.round(d.remain/d.monthly)));const out=[];
+  for(let i=0;i<n;i++){let dt=dueDateOf(k,d.day);if(i===n-1&&d.lastDate)dt=new Date(d.lastDate+'T00:00:00');
+    const left=d.remain-d.monthly*i;out.push({date:dt,amount:i===n-1?left:Math.min(d.monthly,left),debt:d});k=nextKey(k);}
+  return out;}
+function upcoming(days=35){const t0=new Date(today()+'T00:00:00'),t1=new Date(t0.getTime()+days*864e5);
+  return S.debts.flatMap(d=>occurrences(d,3)).filter(o=>o.date<=t1).sort((a,b)=>a.date-b.date);}
+function dayDiff(dt){return Math.round((dt-new Date(today()+'T00:00:00'))/864e5);}
+function buildICS(){
+  const st=new Date(),stamp=st.getUTCFullYear()+pad(st.getUTCMonth()+1)+pad(st.getUTCDate())+'T'+pad(st.getUTCHours())+pad(st.getUTCMinutes())+'00Z';
+  const ymd=d=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());
+  const clean=t=>String(t).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+  const before=S.remind.before||1;
+  const ev=(id,date,title,desc)=>{const e=new Date(date.getTime()+864e5);return ['BEGIN:VEVENT','UID:'+id+'@sotay-tc','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+ymd(date),'DTEND;VALUE=DATE:'+ymd(e),'SUMMARY:'+clean(title),'DESCRIPTION:'+clean(desc),'TRANSP:TRANSPARENT',
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(title),'TRIGGER:-P'+(before>1?(before-1)+'D':'')+'T15H','END:VALARM',
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(title),'TRIGGER:PT8H','END:VALARM','END:VEVENT'].join('\r\n');};
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SoTayTC//VI','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Trả nợ'];
+  S.debts.forEach(d=>occurrences(d,d.group==='personal'?11:24).forEach((o,i)=>L.push(ev(d.id+'-'+ymd(o.date),o.date,'💳 Trả '+d.name+(d.group==='personal'?' (theo kế hoạch)':' – '+fmt(o.amount)+'đ'),'Kỳ còn lại: '+(occurrences(d,24).length-i)+'. Trả xong nhớ bấm "Đã trả" trong Sổ tay TC.'))));
+  if(S.remind.payday&&S.debtBudget){let k=curKey();for(let i=0;i<13;i++){const dt=dueDateOf(k,S.payDay||27);if(dt>=new Date(today()+'T00:00:00'))L.push(ev('payday-'+ymd(dt),dt,'💰 Lương về: chuyển '+fmt(S.debtBudget)+'đ trả nợ','Sinh hoạt cả kỳ: '+fmt(S.livingBudget)+'đ. Không vay thêm.'));k=nextKey(k);}}
+  L.push('END:VCALENDAR');return L.join('\r\n').split('\r\n').map(l=>{const a=[...l],o=[];while(a.length>60)o.push(a.splice(0,60).join(''));o.push(a.join(''));return o.join('\r\n ');}).join('\r\n');}
 function dueList(){const k=curKey(),pd=S.payDay||27;
   return S.debts.filter(d=>d.remain>0&&d.monthly>0&&(!d.from||d.from<=k)).map(d=>({...d,done:!!S.paid[k+'|'+d.id],ord:d.day>=pd?d.day-pd:d.day+31})).sort((a,b)=>a.ord-b.ord);}
 
@@ -174,7 +204,14 @@ function vDebt(){
     <div style="text-align:right"><div class="n"><b>${fmt(d.remain)}</b></div><button class="btn ghost sm" data-act="editDebt" data-id="${d.id}">Sửa</button></div></div>`).join('')||'<div class="note">Chưa có.</div>';
   const sum=g=>S.debts.filter(d=>d.group===g).reduce((a,d)=>a+d.remain,0);
   const hist=S.payments.slice(-15).reverse().map(p=>{const d=S.debts.find(x=>x.id===p.debtId);return `<tr><td>${p.date.slice(8,10)}/${p.date.slice(5,7)}</td><td>${esc(d?d.name:'?')}</td><td class="r">${fmt(p.amount)}</td><td class="r"><button class="btn red sm" data-act="undoPay" data-id="${p.id}">×</button></td></tr>`;}).join('');
-  return `<div class="card"><h2>Cần trả kỳ ${cycleLabel(k)}</h2>${due}</div>
+  const up=upcoming(35).map(o=>{const dd=dayDiff(o.date),lab=dd<0?'Quá hạn '+(-dd)+' ngày':dd===0?'HÔM NAY':dd===1?'Ngày mai':'Còn '+dd+' ngày';
+    return `<div class="row"><div><div class="t">${pad(o.date.getDate())}/${pad(o.date.getMonth()+1)} · ${esc(o.debt.name)}</div><div class="d" style="${dd<=1?'color:var(--red);font-weight:700':dd<=3?'color:var(--amber);font-weight:600':''}">${lab}</div></div><div class="n">${fmt(o.amount)}</div></div>`;}).join('')||'<div class="note">Không có khoản nào trong 35 ngày tới.</div>';
+  const noDay=S.debts.filter(d=>d.remain>0&&d.monthly>0&&!d.day).length;
+  return `<div class="card"><h2>⏰ Lịch nhắc 35 ngày tới</h2>${up}
+    ${noDay?`<p class="note">⚠️ ${noDay} khoản chưa có ngày đến hạn – bấm "Sửa" để thêm, nếu không sẽ không được nhắc.</p>`:''}
+    <button class="btn" data-act="ics" style="width:100%;margin-top:8px">📅 Thêm lịch nhắc vào Lịch iPhone</button>
+    <p class="note">Lịch iPhone sẽ báo ${S.remind.before||1} ngày trước (9:00) và sáng ngày đến hạn (8:00), kể cả khi không mở ứng dụng. Khi thêm/sửa khoản nợ, bấm lại nút này (xóa lịch "Trả nợ" cũ trước để tránh trùng).</p></div>
+  <div class="card"><h2>Cần trả kỳ ${cycleLabel(k)}</h2>${due}</div>
   <div class="card"><h2>Nợ có lãi · ${fmtM(sum('app'))}</h2>${grp('app')}</div>
   <div class="card"><h2>Nợ cá nhân (0%) · ${fmtM(sum('personal'))}</h2>${grp('personal')}
     <div style="margin-top:8px"><button class="btn ghost sm" data-act="payAny">+ Ghi khoản trả bất kỳ</button></div></div>
@@ -266,6 +303,9 @@ const A={
   },
   async paste(){const r=await ask('Dán dữ liệu sao lưu',[{name:'t',type:'textarea',label:'Dán toàn bộ nội dung (bắt đầu bằng {)',ph:'{"payDay":27,...}'}],'Khôi phục');if(!r)return;loadText(r.t);},
   async copy(){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('Đã sao chép – dán vào Ghi chú/Notes để lưu');}catch(e){toast('Không sao chép được');}},
+  async ics(){const txt=buildICS(),name='nhac-tra-no.ics';
+    try{const file=new File([txt],name,{type:'text/calendar'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Lịch nhắc trả nợ'});return;}}catch(e){if(e.name==='AbortError')return;}
+    try{const a=document.createElement('a');a.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(txt);a.download=name;document.body.appendChild(a);a.click();a.remove();}catch(e){toast('Không tạo được file lịch');}},
   async reset(){if(await confirmBox('Xóa TOÀN BỘ dữ liệu? Hãy sao lưu trước.','Xóa hết')){S=defaults();save();tab='home';render();}}
 };
 const FORMS={
