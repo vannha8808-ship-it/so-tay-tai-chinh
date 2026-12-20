@@ -208,7 +208,7 @@ const WD=['CN','T2','T3','T4','T5','T6','T7'];
 function dayName(x){const t=today(),y=iso(new Date(new Date(t+'T00:00:00')-864e5));if(x===t)return 'Hôm nay';if(x===y)return 'Hôm qua';const d=new Date(x+'T00:00:00');return WD[d.getDay()]+', '+pad(d.getDate())+'/'+pad(d.getMonth()+1);}
 function txList(list,limit){ // nhóm theo ngày
   list=list.slice().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);if(limit)list=list.slice(0,limit);
-  if(!list.length)return `<div class="empty2">${MAS('cam-xu')}<div class="note">Chưa có khoản chi nào.<br>Tiêu gì thì bấm nút <b>+</b> ghi ngay nhé!</div></div>`;
+  if(!list.length)return `<div class="empty2">${MAS('ghi-chep')}<div class="note">Chưa có khoản chi nào.<br>Tiêu gì thì bấm nút <b>+</b> ghi ngay nhé!</div></div>`;
   const g={};list.forEach(e=>(g[e.date]=g[e.date]||[]).push(e));
   return Object.entries(g).map(([d,arr])=>`<div class="dh"><span>${dayName(d)}</span><span>-${fmt(arr.reduce((a,e)=>a+e.amount,0))}đ</span></div>`+
     arr.map(e=>`<button class="tx" style="--pc:${catPastel(e.cat)}" data-act="editExp" data-id="${e.id}">${tile(e.cat)}<div class="m"><div class="t">${esc(e.note||e.cat)}</div><div class="d">${esc(e.cat)}</div></div><div class="a">-${fmt(e.amount)}đ</div></button>`).join('')).join('');}
@@ -292,7 +292,7 @@ function vHome(){
   const D=daily(),tl=D.todayLeft,pace=elapsed(k),net=fundTotal()-debt;
   const prev=sameDayPrev(k),diff=prev?Math.round((flexSum(k)-prev)/prev*100):null;
   const hr=new Date().getHours();
-  const [hm,status]=new Date().getDate()===(S.payDay||27)?['nhan-luong','Lương về! Chuyển tiền trả nợ trước nhé 💌']:tl<0?['bat-ngo','Vượt hạn mức hôm nay – mai tiêu ít lại']:(hr>=23||hr<5)?['ngu','Khuya rồi, cất ví đi ngủ thôi 😴']:tl<D.perDay*.25?['vi-rong','Sắp hết hạn mức hôm nay – cẩn thận nhé']:D.spentToday===0?['chao','Chưa chi gì hôm nay 🌱']:['khich-le','Bạn đang đi đúng kế hoạch 👍'];
+  const [hm,status]=new Date().getDate()===(S.payDay||27)?['nhan-luong','Lương về! Chuyển tiền trả nợ trước nhé 💌']:ups.some(o=>dayDiff(o.date)===0)?['nhac-nho','Hôm nay có khoản nợ đến hạn ⏰']:tl<0?['het-tien','Vượt hạn mức hôm nay – mai tiêu ít lại']:(hr>=23||hr<5)?['ngu','Khuya rồi, cất ví đi ngủ thôi 😴']:tl<D.perDay*.25?['lo-lang','Sắp hết hạn mức hôm nay – cẩn thận nhé']:D.spentToday===0?['thu-gian','Chưa chi gì hôm nay 🌱']:['khich-le','Bạn đang đi đúng kế hoạch 👍'];
   const flex=S.budget.filter(b=>!b[2]&&b[1]>0).slice(0,4);
   return `<div class="card hero"><img class="hm" src="mascot/${hm}.png" alt=""><div class="l">Hôm nay còn được chi</div>
     <div class="v">${tl<0?'−':''}${fmt(Math.abs(tl))} đ</div><span class="chip">${status}</span>
@@ -338,7 +338,7 @@ function vDebt(){
     return `<div class="tx"><span class="ic" style="background:${dd<=3?'rgba(217,72,59,.13)':'rgba(46,134,222,.12)'};flex-direction:column;font-size:15px;font-weight:800;line-height:1;color:var(--ink)">${o.date.getDate()}<small style="font-size:9.5px;font-weight:600;color:var(--mute)">Th${o.date.getMonth()+1}</small></span><div class="m"><div class="t">${esc(o.debt.name)}</div><div class="d" style="color:${col};${dd<=3?'font-weight:700':''}">${lab}</div></div><div class="a" style="color:var(--ink)">${fmt(o.amount)}đ</div></div>`;}).join('')||'<div class="note">Không có khoản nào trong 35 ngày tới.</div>';
   const noDay=S.debts.filter(d=>d.remain>0&&d.monthly>0&&!d.day).length;
   return `<div class="card" style="position:relative">${MAS('chinh-phuc',84).replace('class="mas"','class="mas" style="position:absolute;right:6px;top:2px"')}<h2>Chinh phục nợ</h2><div class="kpi" style="margin-bottom:6px"><div class="v" style="color:var(--red)">${fmtM(totalDebt())}</div><div class="s">còn phải trả · đã trả ${fmtM(totalPaid())}</div>${bar(totalPaid()+totalDebt()?totalPaid()/(totalPaid()+totalDebt())*100:0)}</div></div>
-  <div class="card"><h2>⏰ Lịch nhắc 35 ngày tới</h2>${up}
+  <div class="card"><div class="hd"><h2>⏰ Lịch nhắc 35 ngày tới</h2>${MAS('nhac-nho',52)}</div>${up}
     ${noDay?`<p class="note">⚠️ ${noDay} khoản chưa có ngày đến hạn – bấm "Sửa" để thêm, nếu không sẽ không được nhắc.</p>`:''}
     <button class="btn" data-act="ics" style="width:100%;margin-top:8px">📅 Thêm lịch nhắc vào Lịch iPhone</button>
     <p class="note">Lịch iPhone sẽ báo ${S.remind.before||1} ngày trước (9:00) và sáng ngày đến hạn (8:00), kể cả khi không mở ứng dụng. Mở file → chạm từng mục → "Thêm vào Lịch" (mỗi mục tự lặp hằng tháng). Khi sửa khoản nợ, xóa sự kiện cũ rồi thêm lại.</p></div>
@@ -375,7 +375,7 @@ function vSpend(){
   const pace=elapsed(k),cats=S.budget.map(([c,l,f])=>{const v=sb[c]||0;return `<div style="display:flex;gap:10px;align-items:center;padding:6px 0">${tile(c)}<div style="flex:1"><div style="display:flex;justify-content:space-between;gap:6px;font-size:13.5px"><span>${esc(c)}${f?'<span class="fx">cố định</span>':''}</span><span class="n"><b>${fmtK(v)}</b> / ${fmtK(l)}</span></div>${f?bar(l?v/l*100:0):paceBar(v,l,pace)}<div class="note" style="font-size:11.5px">${v>l?'Vượt '+fmt(v-l)+'đ':'Còn '+fmt(l-v)+'đ'}</div></div></div>`;}).join('');
   const prev2=sameDayPrev(k),diff=prev2?Math.round((flexSum(k)-prev2)/prev2*100):null;
   const D=daily(),dd=selDay.split('-');
-  return `${diff!==null?`<div class="msg ${diff<=0?'good':'bad'}" style="margin-bottom:12px">${MAS(diff<=0?'khich-le':'bat-ngo')}<div>Kỳ này bạn đã chi <b>${diff<=0?'ít':'nhiều'} hơn ${Math.abs(diff)}%</b><br><span style="font-size:12.5px">so với cùng thời điểm kỳ trước (mục linh hoạt)</span></div></div>`:''}
+  return `${diff!==null?`<div class="msg ${diff<=0?'good':'bad'}" style="margin-bottom:12px">${MAS(diff<=0?'khich-le':'lo-lang')}<div>Kỳ này bạn đã chi <b>${diff<=0?'ít':'nhiều'} hơn ${Math.abs(diff)}%</b><br><span style="font-size:12.5px">so với cùng thời điểm kỳ trước (mục linh hoạt)</span></div></div>`:''}
   <div class="card"><h2>Xu hướng 7 ngày</h2>${trend7()}</div>
   <div class="card"><h2>Kỳ ${cycleLabel(k)}</h2><div class="cal">${cells}</div>
     <p class="note" style="margin:8px 0 0">Số đỏ = đã chi trong ngày · chấm cam = có khoản nợ đến hạn. Chạm vào ngày để xem chi tiết.</p></div>
@@ -386,20 +386,20 @@ function vSpend(){
     <div class="row" style="border:0"><div class="t"><b>Tổng</b></div><div class="n"><b>${fmt(sp)} / ${fmt(S.livingBudget)}</b></div></div>${bar(S.livingBudget?sp/S.livingBudget*100:0,sp>S.livingBudget?'over':'')}
     <p class="note">Còn ${D.days} ngày · mục linh hoạt còn ${fmt(D.left)}đ ≈ <b>${fmt(D.left/D.days)}đ/ngày</b>. Vạch đứng = mức đáng lẽ đã chi theo số ngày đã qua. Mục "cố định" không tính vào tiền mỗi ngày.</p>${cats}
     <button class="btn ghost sm" data-act="editBudget" style="margin-top:8px">Sửa ngân sách</button></div>
-  <div class="card"><h2>Lịch sử kỳ này</h2>${txList(S.expenses.filter(e=>cycleKey(e.date)===k))}<p class="note">Chạm vào một khoản để sửa hoặc xóa.</p></div>`;
+  <div class="card"><div class="hd"><h2>Lịch sử kỳ này</h2>${MAS('kiem-tra',48)}</div>${txList(S.expenses.filter(e=>cycleKey(e.date)===k))}<p class="note">Chạm vào một khoản để sửa hoặc xóa.</p></div>`;
 }
 function vGoal(){
   const F=S.funds,t=fundTotal(),appLeft=S.debts.filter(d=>d.group==='app').reduce((a,d)=>a+d.remain,0);
   const MS=[['Không vay thêm khoản nào',false],['Quỹ dự phòng 3 triệu',F.dp.balance>=3e6],['Hết nợ có lãi (app, ngân hàng, thẻ)',S.debts.length>0&&appLeft<=0],
     ['HẾT TOÀN BỘ NỢ',S.debts.length>0&&totalDebt()<=0],['Quỹ dự phòng đủ 3 tháng',F.dp.balance>=F.dp.target/2],['Quỹ dự phòng đủ 6 tháng',F.dp.balance>=F.dp.target],['🎯 100 TRIỆU ĐẦU TIÊN',t>=1e8]];
-  const fc=key=>{const f=F[key];return `<div class="card kpi">${MAS(key==='dp'?'bao-ve':'tich-luy',56)}<div class="l">${esc(f.name)}</div><div class="v">${fmtM(f.balance)}</div><div class="s">/ ${fmtM(f.target)}</div>${bar(f.target?f.balance/f.target*100:0)}</div>`;};
+  const fc=key=>{const f=F[key];return `<div class="card kpi">${MAS(key==='dp'?'quy-du-phong':'tich-luy',56)}<div class="l">${esc(f.name)}</div><div class="v">${fmtM(f.balance)}</div><div class="s">/ ${fmtM(f.target)}</div>${bar(f.target?f.balance/f.target*100:0)}</div>`;};
   const log=S.fundLog.slice(-10).reverse().map(l=>`<tr><td>${l.date.slice(8,10)}/${l.date.slice(5,7)}</td><td>${esc(F[l.fund].name)}${l.note?'<br><span class="note">'+esc(l.note)+'</span>':''}</td><td class="r" style="color:${l.amount<0?'var(--red)':'var(--green)'}">${l.amount>0?'+':''}${fmt(l.amount)}</td></tr>`).join('');
   return `<div class="card" style="position:relative">${MAS(t>=1e8?'an-mung':'om-xu',92).replace('class="mas"','class="mas" style="position:absolute;right:8px;top:4px"')}<h2>🎯 100 triệu đầu tiên</h2><div class="kpi"><div class="v" style="font-size:26px;color:var(--green)">${fmt(t)}đ</div><div class="s">${(t/1e6).toFixed(1)}% · còn thiếu ${fmt(Math.max(0,1e8-t))}đ</div>${bar(t/1e6)}</div></div>
   <div class="grid">${fc('dp')}${fc('goal')}</div>
   <div class="card"><h2>Nạp / rút quỹ</h2><form class="f" data-form="addFund">
     <div class="two"><input name="amount" placeholder="Số tiền (rút: -500k)" required inputmode="decimal"><select name="fund"><option value="dp">Quỹ dự phòng</option><option value="goal">Tiết kiệm mục tiêu</option></select></div>
     <input name="note" placeholder="Ghi chú (vd: dư cuối kỳ)"><button class="btn">Lưu</button></form>
-    <div class="empty2">${MAS('du-lich',56)}<p class="note" style="margin:0">Đủ quỹ dự phòng trước, rồi mới nạp tiết kiệm mục tiêu. Tiền cho mục tiêu dưới 2 năm: gửi tiết kiệm ngân hàng, không đầu tư rủi ro.</p></div></div>
+    <div class="empty2">${MAS('mua-nha',56)}<p class="note" style="margin:0">Đủ quỹ dự phòng trước, rồi mới nạp tiết kiệm mục tiêu. Tiền cho mục tiêu dưới 2 năm: gửi tiết kiệm ngân hàng, không đầu tư rủi ro.</p></div></div>
   <div class="card"><div class="hd"><h2>Lộ trình</h2>${MAS('nuoi-duong',56)}</div>${MS.map((m,i)=>`<div class="ms ${m[1]?'done':''}"><b>${m[1]?'✅':(i+1)+'.'}</b><div>${m[0]}</div></div>`).join('')}</div>
   <div class="card"><h2>Lịch sử quỹ</h2>${log?`<table>${log}</table>`:'<div class="note">Chưa có.</div>'}</div>`;
 }
@@ -435,8 +435,8 @@ function logPay(d,a){S.payments.push({id:uid(),date:today(),debtId:d.id,amount:a
 const A={
   async pay(id){const d=S.debts.find(x=>x.id===id);const r=await ask('Đã trả: '+d.name,[{name:'a',label:'Số tiền',value:fmt(Math.min(d.monthly,d.remain)),money:1}]);if(!r)return;
     const a=parseMoney(r.a);if(a<=0)return;logPay(d,a);S.paid[curKey()+'|'+id]=true;save();render();
-    if(d.remain<=0)celebrate('an-mung','Trả xong '+d.name+'!','Bớt được một khoản nợ. Còn '+fmtM(totalDebt())+' nữa thôi!');
-    else if(dueList().every(x=>x.done))celebrate('khich-le','Đã trả đủ nợ kỳ này!','Kỳ này bạn không trễ khoản nào. Giữ phong độ nhé!');else toast('Đã ghi');},
+    if(d.remain<=0)celebrate(totalDebt()<=0?'het-no':'an-mung',totalDebt()<=0?'HẾT SẠCH NỢ!':'Trả xong '+d.name+'!','Bớt được một khoản nợ. Còn '+fmtM(totalDebt())+' nữa thôi!');
+    else if(dueList().every(x=>x.done))celebrate('thanh-tich','Đã trả đủ nợ kỳ này!','Kỳ này bạn không trễ khoản nào. Giữ phong độ nhé!');else toast('Đã ghi');},
   async payAny(){const act=S.debts.filter(d=>d.remain>0);if(!act.length)return toast('Không còn khoản nợ nào');
     const r=await ask('Ghi khoản trả',[{name:'d',label:'Khoản nợ',options:act.map(d=>d.name),value:act[0].name},{name:'a',label:'Số tiền',value:'',money:1}]);if(!r)return;
     const d=act.find(x=>x.name===r.d),a=parseMoney(r.a);if(!d||a<=0)return;logPay(d,a);save();render();toast('Đã ghi');},
@@ -452,7 +452,7 @@ const A={
   quick(dateArg,ed){const cats=S.budget.map(b=>b[0]);let cat=ed?ed.cat:S.lastCat&&cats.includes(S.lastCat)?S.lastCat:(cats.find(c=>/ăn/i.test(c))||cats[0]);
     if(!cats.includes(cat))cats.push(cat);
     const date=ed?ed.date:/^\d{4}-/.test(dateArg||'')?dateArg:today();
-    mbox.innerHTML=`<div class="hd" style="margin:0"><h2>${ed?'Sửa khoản chi':'Ghi khoản chi'}</h2>${MAS(ed?'tinh-toan':'qr',46)}</div>
+    mbox.innerHTML=`<div class="hd" style="margin:0"><h2>${ed?'Sửa khoản chi':'Ghi khoản chi'}</h2>${MAS(ed?'kiem-tra':'ghi-chep',46).replace('class="mas"','class="mas" id="qm"')}</div>
       <input id="qa" class="amt" inputmode="numeric" placeholder="0" autocomplete="off" value="${ed?fmt(ed.amount):''}"><div class="prev" id="qp">Gõ 45 = 45.000đ</div>
       <div class="chips"><button type="button" id="qplus"><b>＋ cộng</b></button>${[20,30,50,100,200,500].map(v=>`<button type="button" data-v="${v}">${v}k</button>`).join('')}</div>
       <div class="cats">${cats.map(c=>`<button type="button" data-c="${esc(c)}" style="--pc:${catPastel(c)};--pg:${grad(c)}" class="${c===cat?'on':''}"><b>${emo(c)}</b>${esc(c)}</button>`).join('')}</div>
@@ -465,7 +465,9 @@ const A={
     if(ed)qa.oninput();
     mbox.querySelectorAll('.chips button[data-v]').forEach(b=>b.onclick=()=>{qa.value=/[+]$/.test(qa.value)?qa.value+b.dataset.v:b.dataset.v;qa.oninput();});
     document.getElementById('qplus').onclick=()=>{if(qa.value&&!/[+]$/.test(qa.value))qa.value+='+';qa.focus();qa.oninput();};
-    mbox.querySelectorAll('.cats button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;mbox.querySelectorAll('.cats button').forEach(x=>x.classList.toggle('on',x===b));});
+    mbox.querySelectorAll('.cats button').forEach(b=>b.onclick=()=>{cat=b.dataset.c;mbox.querySelectorAll('.cats button').forEach(x=>x.classList.toggle('on',x===b));qmas();});
+    function qmas(){const m=document.getElementById('qm');if(!m)return;const n=/quà|tặng|sinh nhật/i.test(cat)?'mua-qua':/gia đình|bố|mẹ|từ thiện/i.test(cat)?'chia-se':/siêu thị|chợ/i.test(cat)?'sieu-thi':ed?'kiem-tra':'ghi-chep';m.src='mascot/'+n+'.png';}
+    qmas();
     const close=()=>modal.classList.remove('show');
     if(ed)document.getElementById('mdel').onclick=()=>{S.expenses=S.expenses.filter(x=>x.id!==ed.id);save();close();render();toast('Đã xóa');};
     document.getElementById('mc').onclick=close;modal.onclick=e=>{if(e.target===modal)close();};
@@ -499,7 +501,7 @@ const FORMS={
   async addFund(f){const a=parseMoney(f.amount);if(!a)return false;
     if(a<0&&f.fund==='dp'&&!await confirmBox('Rút quỹ dự phòng – đây có thực sự là khẩn cấp?','Rút'))return false;
     S.funds[f.fund].balance+=a;S.fundLog.push({id:uid(),date:today(),fund:f.fund,amount:a,note:f.note});
-    if(a>0)setTimeout(()=>fundTotal()>=1e8?celebrate('an-mung','100 TRIỆU ĐẦU TIÊN!','Bạn làm được rồi! Cột mốc tích lũy 100 triệu đầu tiên.'):celebrate('bo-tien','Đã bỏ heo '+fmt(a)+'đ','Tổng tích lũy: '+fmtM(fundTotal())+' · còn '+fmtM(Math.max(0,1e8-fundTotal()))+' nữa là 100 triệu.'),50);
+    if(a>0)setTimeout(()=>fundTotal()>=1e8?celebrate('an-mung','100 TRIỆU ĐẦU TIÊN!','Bạn làm được rồi! Cột mốc tích lũy 100 triệu đầu tiên.'):celebrate(f.fund==='dp'?'quy-du-phong':'bo-tien','Đã bỏ heo '+fmt(a)+'đ','Tổng tích lũy: '+fmtM(fundTotal())+' · còn '+fmtM(Math.max(0,1e8-fundTotal()))+' nữa là 100 triệu.'),50);
     else toast('Đã lưu');},
   addNote(f){S.notes.push({id:uid(),date:today(),text:f.text});toast('Đã lưu ghi chú');},
   settings(f){S.income=parseMoney(f.income);S.payDay=Math.min(28,Math.max(1,parseInt(f.payDay)||27));S.debtBudget=parseMoney(f.debtBudget);S.livingBudget=parseMoney(f.livingBudget);
@@ -518,7 +520,7 @@ document.addEventListener('submit',async e=>{const fm=e.target.closest('form[dat
 
 render();
 /* ===== Tự động cập nhật ===== */
-const APP_VER='11';
+const APP_VER='12';
 let swReg=null;
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
 let lastCheck=0;
