@@ -404,7 +404,7 @@ function vNote(){
     <button class="btn" data-act="export">Sao lưu dữ liệu</button>
     <label class="btn ghost">Khôi phục<input type="file" class="hidden" data-act="import"></label>
     <button class="btn ghost" data-act="paste">Dán dữ liệu</button><button class="btn ghost" data-act="copy">Sao chép dữ liệu</button><button class="btn red" data-act="reset">Xóa hết</button></div>
-    <p class="note">🔒 Dữ liệu chỉ nằm trong ứng dụng trên máy này. Sao lưu mỗi tháng và lưu file vào Tệp/iCloud. Xóa ứng dụng khỏi màn hình chính sẽ mất dữ liệu.</p></div>`;
+    <p class="note">Phiên bản ${APP_VER} · tự cập nhật khi mở ứng dụng.</p><p class="note">🔒 Dữ liệu chỉ nằm trong ứng dụng trên máy này. Sao lưu mỗi tháng và lưu file vào Tệp/iCloud. Xóa ứng dụng khỏi màn hình chính sẽ mất dữ liệu.</p></div>`;
 }
 
 /* ========== Render ========== */
@@ -501,7 +501,25 @@ document.addEventListener('submit',async e=>{const fm=e.target.closest('form[dat
   const r=await FORMS[fm.dataset.form](Object.fromEntries(new FormData(fm)));if(r!==false){save();render();}});
 
 render();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ===== Tự động cập nhật ===== */
+const APP_VER='10';
+let swReg=null;
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
+let lastCheck=0;
+async function checkUpdate(force){
+  if((location.protocol!=='https:'&&location.hostname!=='localhost')||!navigator.onLine)return;
+  if(!force&&Date.now()-lastCheck<60e3)return;lastCheck=Date.now();
+  try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();
+    if(j.v&&j.v!==APP_VER){try{swReg&&await swReg.update();}catch(e){}
+      if(sessionStorage.getItem('upd')===j.v)return; // đã tải lại 1 lần cho bản này, tránh lặp
+      const go=()=>{sessionStorage.setItem('upd',j.v);toast('Đang cập nhật bản mới…');setTimeout(()=>location.reload(),700);};
+      if(!modal.classList.contains('show'))go();else{const t=setInterval(()=>{if(!modal.classList.contains('show')){clearInterval(t);go();}},1500);}}
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate();});
+window.addEventListener('online',()=>checkUpdate(true));
+setInterval(()=>checkUpdate(),30*60e3);
+setTimeout(()=>checkUpdate(true),1500);
 }
 </script>
 </body>
