@@ -609,12 +609,14 @@ const A={
     logPay(d,a);if(!commit())return;const st=dueState(d);toast(d.monthly>0&&st.done?T('Đã ghi · kỳ này đã trả đủ khoản này'):T('Đã ghi'));},
   async undoPay(pid){const p=S.payments.find(x=>x.id===pid);if(!p||!await confirmBox(T('Hủy khoản trả ')+fmt(p.amount)+T('đ này?'),T('Hủy khoản trả')))return;
     const d=S.debts.find(x=>x.id===p.debtId);if(d)d.remain+=p.amount;S.payments=S.payments.filter(x=>x.id!==pid);commit(T('Đã hủy khoản trả'));},
-  async editDebt(id){const d=S.debts.find(x=>x.id===id);
+  async editDebt(id){const d=S.debts.find(x=>x.id===id);if(!d)return;
+    const k0=curKey(),FROM=[];for(let i=0,k=k0;i<13;i++,k=nextKey(k))FROM.push([k,(i===0?T('Kỳ này')+' · ':'')+cycleLabel(k)]); // chọn kỳ bắt đầu: kỳ này + 12 kỳ sau
+    const fromNow=d.from&&d.from>k0?d.from:k0;if(d.from>FROM[12][0])FROM.push([d.from,cycleLabel(d.from)]);
     const r=await ask(T('Sửa khoản nợ'),[{name:'name',label:T('Tên'),value:d.name},{name:'remain',label:T('Còn phải trả'),value:fmt(d.remain),money:1},{name:'monthly',label:T('Trả mỗi kỳ'),value:fmt(d.monthly),money:1},
-      {name:'day',label:T('Ngày đến hạn (0 = chưa rõ)'),value:d.day,type:'number'},{name:'group',label:T('Loại'),options:[T('Có lãi'),T('Cá nhân 0%')],value:d.group==='app'?T('Có lãi'):T('Cá nhân 0%')},{name:'note',label:T('Ghi chú'),value:d.note||''}]);
+      {name:'day',label:T('Ngày đến hạn (0 = chưa rõ)'),value:d.day,type:'number'},{name:'group',label:T('Loại'),options:[T('Có lãi'),T('Cá nhân 0%')],value:d.group==='app'?T('Có lãi'):T('Cá nhân 0%')},{name:'from',label:T('Bắt đầu trả từ kỳ'),options:FROM.map(x=>x[1]),value:(FROM.find(x=>x[0]===fromNow)||FROM[0])[1]},{name:'note',label:T('Ghi chú'),value:d.note||''}]);
     if(!r)return;const rem=moneyIn(r.remain,{empty:d.remain}),mon=moneyIn(r.monthly,{empty:d.monthly}),day=String(r.day).trim()===''?d.day:Number(r.day);
     if(Number.isNaN(rem)||Number.isNaN(mon))return toast(T('Số tiền không hợp lệ (vd 2.500.000 hoặc 2tr5) – chưa lưu'),1);if(!(Number.isInteger(day)&&day>=0&&day<=31))return toast(T('Ngày đến hạn từ 0 đến 31 – chưa lưu'),1);
-    Object.assign(d,{name:r.name.trim()||d.name,remain:rem,monthly:mon,day,group:r.group===T('Có lãi')?'app':'personal',note:r.note});if(!commit(T('Đã lưu')))return;
+    const fk=(FROM.find(x=>x[1]===r.from)||[k0])[0];Object.assign(d,{name:r.name.trim()||d.name,remain:rem,monthly:mon,day,group:r.group===T('Có lãi')?'app':'personal',note:r.note});if(fk===k0)delete d.from;else d.from=fk;if(!commit(T('Đã lưu')))return;
     if(d.remain<=0&&await confirmBox(T('Khoản này đã trả xong. Xóa khỏi danh sách?'),T('Xóa')))A.delDebt(id,true);},
   day(x){selDay=x;render();},
   calNav(n){n=+n;let v=calKey||curKey();if(n===0)v=curKey();else for(let i=0;i<Math.abs(n);i++)v=n>0?nextKey(v):prevKey(v);calKey=v===curKey()?null:v;selDay=null;render();},
@@ -781,7 +783,7 @@ document.addEventListener('submit',async e=>{const fm=e.target.closest('form[dat
 
 render();
 /* ===== Tự động cập nhật ===== */
-const APP_VER='18';
+const APP_VER='19';
 let swReg=null;
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
 let lastCheck=0;

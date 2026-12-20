@@ -452,6 +452,7 @@ window.I18N={en:{
 'Đã khôi phục dữ liệu ✅':'Data restored ✅',
 'Nay':'Today',
 'XONG':'DONE',
+'Bắt đầu trả từ kỳ':'Start paying from cycle','Kỳ này':'This cycle',
 'ngày {0}':'day {0}',
 'Đang cập nhật bản mới…':'Updating to the new version…',
 }};
