@@ -15,7 +15,7 @@
 <style>
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 :root{--navy:#1d1f2b;--coral:#ff6b3d;--blue:#3d7bfd;--bg:#f3f4f7;--card:#fff;--ink:#1d1f2b;--mute:#7a7f8c;--line:#eceef2;--red:#ef4444;--amber:#f59e0b;--green:#16a34a;--soft:#fff1ea;--peach:#fff1ea}
-@media(prefers-color-scheme:dark){:root{--navy:#e8eaf2;--bg:#111217;--card:#1c1e25;--ink:#eef0f5;--mute:#9a9fac;--line:#2a2d36;--soft:#33241d;--peach:#33241d}}
+@media(prefers-color-scheme:dark){:root{--btnfg:#111217;--navy:#e8eaf2;--bg:#111217;--card:#1c1e25;--ink:#eef0f5;--mute:#9a9fac;--line:#2a2d36;--soft:#33241d;--peach:#33241d}}
 body{margin:0;-webkit-font-smoothing:antialiased;font-family:ui-rounded,"SF Pro Rounded","Nunito",-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45;padding-bottom:calc(96px + env(safe-area-inset-bottom));overflow-x:clip}
 header{padding:calc(12px + env(safe-area-inset-top)) 16px 0;display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto}
 header .av{width:42px;height:42px;border-radius:15px;background:linear-gradient(160deg,#ffb3d1,#ff7eb6);box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 6px 12px -4px #ff7eb6;display:grid;place-items:center;font-size:21px;flex:0 0 auto}
@@ -39,7 +39,7 @@ h2{font-size:16px;margin:2px 0 10px}h3{font-size:13.5px;margin:0 0 8px;color:var
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}.row .t{font-size:14px}.row .d{font-size:12px;color:var(--mute)}
 .n{font-variant-numeric:tabular-nums;white-space:nowrap}
-.btn{border:0;border-radius:14px;padding:10px 14px;font-size:14px;font-weight:600;background:var(--navy);color:#fff;cursor:pointer;font-family:inherit;min-height:40px}
+.btn{border:0;border-radius:14px;padding:10px 14px;font-size:14px;font-weight:600;background:var(--navy);color:var(--btnfg,#fff);cursor:pointer;font-family:inherit;min-height:40px}
 .btn.ghost{background:var(--line);color:var(--ink)}.btn.red{background:#fbe3e1;color:var(--red)}.btn.sm{padding:6px 10px;font-size:13px;min-height:32px}
 .ok{color:var(--green);font-weight:700;font-size:13px;white-space:nowrap}
 form.f{display:grid;gap:8px}
@@ -138,6 +138,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 function parseMoney(s){
   s=String(s||'').trim().toLowerCase().replace(/\s/g,'');let neg=s.startsWith('-');s=s.replace(/^-/,'');
   let mul=1;
+  const mix=s.match(/^(\d+)(triệu|tr|m|nghìn|k)(\d{1,3})$/); // 2tr5 = 2.500.000 · 1tr200 = 1.200.000 · 50k5 = 50.500
+  if(mix){const u=/^(nghìn|k)$/.test(mix[2])?1e3:1e6;return Math.round((+mix[1]+parseFloat('0.'+mix[3]))*u)*(neg?-1:1);}
   if(/(triệu|tr|m)$/.test(s)){mul=1e6;s=s.replace(/(triệu|tr|m)$/,'').replace(',','.');}
   else if(/(nghìn|k|n)$/.test(s)){mul=1e3;s=s.replace(/(nghìn|k|n)$/,'').replace(',','.');}
   else s=s.replace(/[.,]/g,'');
@@ -298,16 +300,16 @@ function vWelcome(){return `<div class="card" style="text-align:center">${MAS('c
 function vHome(){
   if(!S.started)return vWelcome();
   const k=curKey(),sp=spentTotal(k),dl=dueList(),undone=dl.filter(d=>!d.done),sb=spentBy(k);
-  const ups=upcoming(3).filter(o=>dayDiff(o.date)>=0&&dayDiff(o.date)<=3);
+  const ups=upcoming(3).filter(o=>dayDiff(o.date)<=3),late=ups.filter(o=>dayDiff(o.date)<0);
   const over=S.budget.filter(([c,l])=>l>0&&(sb[c]||0)>l);
   let al='';
-  ups.forEach(o=>{const dd=dayDiff(o.date);al+=`<div class="alert">⏰ <b>${esc(o.debt.name)}</b> ${dd===0?'đến hạn HÔM NAY':dd===1?'đến hạn ngày mai':'còn '+dd+' ngày'} – ${fmt(o.amount)}đ</div>`;});
+  ups.forEach(o=>{const dd=dayDiff(o.date);al+=`<div class="alert">${dd<0?'🔴':'⏰'} <b>${esc(o.debt.name)}</b> ${dd<0?'<b style="color:var(--red)">QUÁ HẠN '+(-dd)+' ngày</b>':dd===0?'đến hạn HÔM NAY':dd===1?'đến hạn ngày mai':'còn '+dd+' ngày'} – ${fmt(o.amount)}đ</div>`;});
   over.forEach(([c,l])=>al+=`<div class="alert">⚠️ <b>${esc(c)}</b> vượt ngân sách: ${fmt(sb[c])} / ${fmt(l)}đ</div>`);
   const paidAll=totalPaid(),debt=totalDebt(),prog=paidAll+debt?paidAll/(paidAll+debt)*100:0;
   const D=daily(),tl=D.todayLeft,pace=elapsed(k),net=fundTotal()-debt;
   const prev=sameDayPrev(k),diff=prev?Math.round((flexSum(k)-prev)/prev*100):null;
   const hr=new Date().getHours();
-  const [hm,status]=new Date().getDate()===(S.payDay||27)?['nhan-luong','Lương về! Chuyển tiền trả nợ trước nhé 💌']:ups.some(o=>dayDiff(o.date)===0)?['nhac-nho','Hôm nay có khoản nợ đến hạn ⏰']:tl<0?['het-tien','Vượt hạn mức hôm nay – mai tiêu ít lại']:(hr>=23||hr<5)?['ngu','Khuya rồi, cất ví đi ngủ thôi 😴']:tl<D.perDay*.25?['lo-lang','Sắp hết hạn mức hôm nay – cẩn thận nhé']:D.spentToday===0?['thu-gian','Chưa chi gì hôm nay 🌱']:['khich-le','Bạn đang đi đúng kế hoạch 👍'];
+  const [hm,status]=late.length?['nhac-nho',late.length+' khoản nợ quá hạn – trả sớm nhé ⏰']:new Date().getDate()===(S.payDay||27)?['nhan-luong','Lương về! Chuyển tiền trả nợ trước nhé 💌']:ups.some(o=>dayDiff(o.date)===0)?['nhac-nho','Hôm nay có khoản nợ đến hạn ⏰']:tl<0?['het-tien','Vượt hạn mức hôm nay – mai tiêu ít lại']:(hr>=23||hr<5)?['ngu','Khuya rồi, cất ví đi ngủ thôi 😴']:tl<D.perDay*.25?['lo-lang','Sắp hết hạn mức hôm nay – cẩn thận nhé']:D.spentToday===0?['thu-gian','Chưa chi gì hôm nay 🌱']:['khich-le','Bạn đang đi đúng kế hoạch 👍'];
   const flex=S.budget.filter(b=>!b[2]&&b[1]>0).slice(0,4);
   return `<div class="card hero"><img class="hm" src="mascot/${hm}.png" alt=""><div class="l">Hôm nay còn được chi</div>
     <div class="v">${tl<0?'−':''}${fmt(Math.abs(tl))} đ</div><span class="chip">${status}</span>
@@ -495,7 +497,8 @@ const A={
     modal.classList.add('show');const qa=document.getElementById('qa'),qp=document.getElementById('qp');if(!ed)setTimeout(()=>qa.focus(),60);
     const term=t=>{if(!t)return 0;let v=parseMoney(t);if(/^[\d.,]+$/.test(t)&&v>0&&v<1000)v*=1000;return v;};
     const val=()=>{const raw=qa.value.replace(/\s/g,'');if(!raw)return 0;return raw.split(/(?=[+-])/).reduce((a,x)=>a+(x[0]==='-'?-term(x.slice(1)):term(x.replace(/^\+/,''))),0);};
-    qa.oninput=()=>{const v=val();qp.textContent=v?'= '+fmt(v)+'đ':'Gõ 45 = 45.000đ · gõ 45+30 để cộng';};
+    let warned=false;
+    qa.oninput=()=>{warned=false;const v=val();qp.style.color='';qp.textContent=v?'= '+fmt(v)+'đ'+(v>0&&v<10000?' · số nhỏ bất thường – muốn '+fmt(v*1000)+'đ thì gõ '+(v>=1000?(v/1000).toString().replace('.',',')+'tr':v+'k'):''):'Gõ 45 = 45.000đ · 2tr5 = 2.500.000đ · 45+30 để cộng';};
     if(ed)qa.oninput();
     mbox.querySelectorAll('.chips button[data-v]').forEach(b=>b.onclick=()=>{qa.value=/[+]$/.test(qa.value)?qa.value+b.dataset.v:b.dataset.v;qa.oninput();});
     document.getElementById('qplus').onclick=()=>{if(qa.value&&!/[+]$/.test(qa.value))qa.value+='+';qa.focus();qa.oninput();};
@@ -503,9 +506,12 @@ const A={
     function qmas(){const m=document.getElementById('qm');if(!m)return;const n=/quà|tặng|sinh nhật/i.test(cat)?'mua-qua':/gia đình|bố|mẹ|từ thiện/i.test(cat)?'chia-se':/siêu thị|chợ/i.test(cat)?'sieu-thi':ed?'kiem-tra':'ghi-chep';m.src='mascot/'+n+'.png';}
     qmas();
     const close=()=>modal.classList.remove('show');
-    if(ed)document.getElementById('mdel').onclick=()=>{S.expenses=S.expenses.filter(x=>x.id!==ed.id);save();close();render();toast('Đã xóa');};
+    if(ed){const md=document.getElementById('mdel');let arm=0;md.onclick=()=>{
+      if(!arm){arm=setTimeout(()=>{arm=0;md.textContent='Xóa';},3500);md.textContent='Bấm lần nữa để xóa';return;}
+      clearTimeout(arm);S.expenses=S.expenses.filter(x=>x.id!==ed.id);save();close();render();toast('Đã xóa '+fmt(ed.amount)+'đ');};}
     document.getElementById('mc').onclick=close;modal.onclick=e=>{if(e.target===modal)close();};
     document.getElementById('mo').onclick=()=>{const v=val();if(v<=0){qa.focus();return toast('Nhập số tiền');}
+      if(v<10000&&!warned){warned=true;qp.style.color='var(--red)';qp.textContent='Chỉ '+fmt(v)+'đ? Bấm Lưu lần nữa nếu đúng, hoặc sửa lại số.';return;}
       const d=document.getElementById('qd').value||today(),note=document.getElementById('qn').value.trim();
       if(ed){Object.assign(ed,{date:d,cat,amount:v,note});save();close();render();return toast('Đã cập nhật');}
       S.expenses.push({id:uid(),date:d,cat,amount:v,note});S.lastCat=cat;save();close();render();
@@ -571,7 +577,7 @@ document.addEventListener('submit',async e=>{const fm=e.target.closest('form[dat
 
 render();
 /* ===== Tự động cập nhật ===== */
-const APP_VER='13';
+const APP_VER='14';
 let swReg=null;
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
 let lastCheck=0;
