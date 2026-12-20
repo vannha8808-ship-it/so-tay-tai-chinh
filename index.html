@@ -128,6 +128,9 @@ body.hide :is(.hero .v,.hero .sub b,.stat .v,.stat .s,.kpi .v,.kpi .s,.n,.tx .a,
 .crow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto auto;gap:6px;align-items:center}.crow input{padding:9px}.crow label{display:flex!important;align-items:center;gap:3px;font-size:11px!important;white-space:nowrap}.crow input[type=checkbox]{width:18px;height:18px}
 #toast{max-width:90vw;text-align:center}#toast.err{background:#b42318;color:#fff}
 .hero .v{overflow-wrap:anywhere;font-size:clamp(22px,8.5vw,36px)}
+.calh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.calh .btn{min-width:42px;font-size:22px;line-height:1;padding:6px 0}
+.cal .dot.pd{right:auto;left:5px;background:var(--green)}
+.bars .lim span{right:auto;left:0}
 </style>
 </head>
 <body>
@@ -327,7 +330,7 @@ const flexSum=(k,lim)=>S.expenses.filter(e=>cycleKey(e.date)===k&&(!lim||e.date<
 function trend7(){const D=daily(),t=new Date(today()+'T00:00:00');const fx=c=>(S.budget.find(b=>b[0]===c)||[])[2];
   const days=[...Array(7)].map((_,i)=>{const d=new Date(t.getFullYear(),t.getMonth(),t.getDate()-6+i),x=iso(d);return {x,d,v:S.expenses.filter(e=>e.date===x&&!fx(e.cat)).reduce((a,e)=>a+e.amount,0)};});
   const lim=D.perDay,mx=Math.max(lim,...days.map(d=>d.v),1);
-  return `<div class="bars"><div class="lim" style="bottom:${17+lim/mx*90}px"><span>${T('hạn mức')} ${fmtK(lim)}</span></div>${days.map(d=>`<div class="c"><em>${d.v?fmtK(d.v):''}</em><i class="${d.x===today()?'td':d.v>lim?'over':''}" style="height:${Math.max(2,d.v/mx*90)}px"></i><span>${d.x===today()?T('Nay'):WD[d.d.getDay()]}</span></div>`).join('')}</div>
+  return `<div class="bars"><div class="lim" style="bottom:${17+lim/mx*90}px"><span>${T('hạn mức')} ${fmtK(lim)}</span></div>${days.map(d=>`<div class="c"><em>${d.v?fmtK(d.v):''}</em><i class="${d.v>lim?'over':d.x===today()?'td':''}" style="height:${Math.max(2,d.v/mx*90)}px"></i><span>${d.x===today()?T('Nay'):WD[d.d.getDay()]}</span></div>`).join('')}</div>
   <p class="note" style="margin:6px 0 0">${T('Chỉ tính các mục linh hoạt. Cột cam đậm = vượt hạn mức ngày.')}</p>`;}
 // Trạng thái một khoản nợ trong kỳ k, tính từ TỔNG số đã trả trong kỳ (theo ngày trả) so với số phải trả kỳ đó
 function dueState(d,k=curKey()){const paid=S.payments.filter(p=>p.debtId===d.id&&cycleKey(p.date)===k).reduce((a,p)=>a+p.amount,0);
@@ -468,18 +471,22 @@ function vDebt(){
     <div class="two"><input name="day" type="number" min="0" max="31" placeholder="${T('Ngày đến hạn')}"><select name="group"><option value="app">${T('Có lãi')}</option><option value="personal">${T('Cá nhân 0%')}</option></select></div>
     <button class="btn">${T('Thêm')}</button></form><p class="note">${T('Nếu phải vay thêm, hãy ghi lý do vào Ghi chú để đánh giá lại kế hoạch.')}</p></div>`;
 }
-let selDay=null;
+let selDay=null,calKey=null; // calKey: kỳ đang xem trên lịch (null = kỳ hiện tại)
 function vSpend(){
-  const k=curKey(),sb=spentBy(k),sp=spentTotal(k),[st,en]=cycleRange(k),td=today();if(!selDay)selDay=td;
-  // Lịch kỳ lương
+  const k=curKey(),sb=spentBy(k),sp=spentTotal(k),td=today(),vk=calKey||k,cur=vk===k,[st,en]=cycleRange(vk);
+  if(!selDay||cycleKey(selDay)!==vk)selDay=cur?td:iso(st);
+  // Lịch kỳ lương (xem được kỳ trước / kỳ sau)
   const byDay={};S.expenses.forEach(e=>{byDay[e.date]=(byDay[e.date]||0)+e.amount;});
-  const dues={};S.debts.flatMap(d=>occurrences(d,2)).forEach(o=>{const x=iso(o.date);(dues[x]=dues[x]||[]).push(o);});
+  const dues={};S.debts.flatMap(d=>occurrences(d,60)).forEach(o=>{const x=iso(o.date);(dues[x]=dues[x]||[]).push(o);});
+  const paid={};S.payments.forEach(p=>{(paid[p.date]=paid[p.date]||[]).push(p);});
+  const inV=x=>x>=iso(st)&&x<=iso(en),vSpent=Object.keys(byDay).filter(inV).reduce((a,x)=>a+byDay[x],0),vDue=Object.keys(dues).filter(x=>inV(x)&&x>=td).reduce((a,x)=>a+dues[x].reduce((b,o)=>b+o.amount,0),0);
   let cells='';[1,2,3,4,5,6,0].map(i=>WD[i]).forEach(h=>cells+=`<div class="h">${h}</div>`);
   for(let i=0;i<(st.getDay()+6)%7;i++)cells+='<div></div>';
   for(let d=new Date(st);d<=en;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)){const x=iso(d);
-    cells+=`<button data-act="day" data-id="${x}" class="${x===td?'td ':''}${x===selDay?'sel ':''}${x>td?'fut':''}">${dues[x]?'<span class="dot"></span>':''}<span class="dn">${d.getDate()}</span><span class="sp">${byDay[x]?'-'+fmtK(byDay[x]):''}</span></button>`;}
+    cells+=`<button data-act="day" data-id="${x}" class="${x===td?'td ':''}${x===selDay?'sel ':''}${x>td?'fut':''}">${dues[x]&&x>=td?'<span class="dot"></span>':''}${paid[x]?'<span class="dot pd"></span>':''}<span class="dn">${d.getDate()}</span><span class="sp">${byDay[x]?'-'+fmtK(byDay[x]):''}</span></button>`;}
   const dayExp=S.expenses.filter(e=>e.date===selDay),dayDue=dues[selDay]||[];
   const dayList=dayDue.map(o=>`<div class="row"><div class="t">${T('💳 Hạn trả')} ${esc(o.debt.name)}</div><div class="n">${fmt(o.amount)}</div></div>`).join('')+
+    (paid[selDay]||[]).map(p=>{const d=S.debts.find(x=>x.id===p.debtId);return `<div class="row"><div class="t" style="color:var(--green)">${T('✓ Đã trả')} ${esc(d?d.name:'?')}</div><div class="n">${fmt(p.amount)}</div></div>`;}).join('')+
     (dayExp.length?txList(dayExp).replace(/<div class="dh">.*?<\/div>/,''):'')||T('<div class="note">Không có khoản chi nào.</div>');
   // Biểu đồ tròn
   const parts=Object.entries(sb).sort((x,y)=>y[1]-x[1]);let acc=0;
@@ -492,9 +499,10 @@ function vSpend(){
   const D=daily(),dd=selDay.split('-');
   return `${diff!==null?`<div class="msg ${diff<=0?'good':'bad'}" style="margin-bottom:12px">${MAS(diff<=0?'khich-le':'lo-lang')}<div>${T('Kỳ này bạn đã chi')} <b>${diff<=0?T('ít'):T('nhiều')} ${T('hơn')} ${Math.abs(diff)}%</b><br><span style="font-size:12.5px">${T('so với cùng thời điểm kỳ trước (mục linh hoạt)')}</span></div></div>`:''}
   <div class="card"><h2>${T('Xu hướng 7 ngày')}</h2>${trend7()}</div>
-  <div class="card"><h2>${T('Kỳ')} ${cycleLabel(k)}</h2><div class="cal">${cells}</div>
-    <p class="note" style="margin:8px 0 0">${T('Số đỏ = đã chi trong ngày · chấm cam = có khoản nợ đến hạn. Chạm vào ngày để xem chi tiết.')}</p></div>
-  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">${T('Ngày')} ${dd[2]}/${dd[1]}</h2><button class="btn sm" data-act="quick" data-id="${esc(selDay)}">${T('+ Ghi chi ngày này')}</button></div>${dayList}</div>
+  <div class="card"><div class="calh"><button class="btn ghost sm" data-act="calNav" data-id="-1" aria-label="${T('Kỳ trước')}">‹</button><div style="flex:1;text-align:center"><h2 style="margin:0">${T('Kỳ')} ${cycleLabel(vk)}</h2><div class="note" style="margin:2px 0 0">${cur?T('Kỳ hiện tại'):vk<k?T('Kỳ đã qua'):T('Kỳ sắp tới')} · <span class="money">${T('chi {0}',fmtK(vSpent))}${vDue?' · '+T('nợ {0}',fmtK(vDue)):''}</span></div></div><button class="btn ghost sm" data-act="calNav" data-id="1" aria-label="${T('Kỳ sau')}">›</button></div>
+    ${cur?'':`<button class="btn sm" data-act="calNav" data-id="0" style="display:block;margin:0 auto 8px">${T('↩ Về hôm nay')}</button>`}<div class="cal">${cells}</div>
+    <p class="note" style="margin:8px 0 0">${T('Số đỏ = đã chi trong ngày · chấm cam = nợ sắp đến hạn · chấm xanh = đã trả nợ. Chạm vào ngày để xem chi tiết, vuốt ngang hoặc bấm ‹ › để xem kỳ khác.')}</p></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">${T('Ngày')} ${dd[2]}/${dd[1]}${dd[0]!==td.slice(0,4)?'/'+dd[0]:''}</h2><button class="btn sm" data-act="quick" data-id="${esc(selDay)}">${T('+ Ghi chi ngày này')}</button></div>${dayList}</div>
   <div class="card"><div class="hd"><h2>${T('Chi theo mục')}</h2>${MAS('phan-tich',44)}</div>${sp?`<div style="display:flex;gap:14px;align-items:center"><div class="donut" style="background:conic-gradient(${grad})"><i>${T('Đã chi')}<br><b>${fmtK(sp)}</b></i></div><div style="flex:1">${legend}</div></div>
     <p class="note">${prev?`${T('Kỳ trước chi')} ${fmtK(prev)} ${T('→ kỳ này')} ${sp>prev?T('nhiều hơn'):T('ít hơn')} ${fmtK(Math.abs(sp-prev))}.`:T('Chưa có số liệu kỳ trước để so sánh.')}</p>`:T('<div class="note">Chưa ghi khoản chi nào trong kỳ này. Bấm nút + để ghi.</div>')}</div>
   <div class="card"><div class="hd"><h2>${T('Ngân sách kỳ này')}</h2>${MAS('tinh-toan',44)}</div>
@@ -609,6 +617,7 @@ const A={
     Object.assign(d,{name:r.name.trim()||d.name,remain:rem,monthly:mon,day,group:r.group===T('Có lãi')?'app':'personal',note:r.note});if(!commit(T('Đã lưu')))return;
     if(d.remain<=0&&await confirmBox(T('Khoản này đã trả xong. Xóa khỏi danh sách?'),T('Xóa')))A.delDebt(id,true);},
   day(x){selDay=x;render();},
+  calNav(n){n=+n;let v=calKey||curKey();if(n===0)v=curKey();else for(let i=0;i<Math.abs(n);i++)v=n>0?nextKey(v):prevKey(v);calKey=v===curKey()?null:v;selDay=null;render();},
   editExp(id){const e=S.expenses.find(x=>x.id===id);if(e)A.quick(null,e);},
   quick(dateArg,ed){const cats=S.budget.map(b=>b[0]);let cat=ed?ed.cat:S.lastCat&&cats.includes(S.lastCat)?S.lastCat:(cats.find(c=>/ăn|food/i.test(c))||cats[0]);
     if(!cats.includes(cat))cats.push(cat);
@@ -762,6 +771,9 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-tab]');if(t){e.preventDefault();tab=t.dataset.tab;render();scrollTo(0,0);return;}
   const b=e.target.closest('button[data-act]');if(b&&A[b.dataset.act])A[b.dataset.act](b.dataset.id);
 });
+let swX=null,swY=0; // vuốt ngang trên lịch để đổi kỳ
+document.addEventListener('touchstart',e=>{const c=e.target.closest('.cal');swX=c?e.touches[0].clientX:null;swY=c?e.touches[0].clientY:0;},{passive:true});
+document.addEventListener('touchend',e=>{if(swX===null)return;const t=e.changedTouches[0],dx=t.clientX-swX,dy=t.clientY-swY;swX=null;if(Math.abs(dx)>60&&Math.abs(dy)<45)A.calNav(dx<0?1:-1);},{passive:true});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.act==='import')importFile(e.target);});
 document.addEventListener('submit',async e=>{const fm=e.target.closest('form[data-form]');if(!fm)return;e.preventDefault();
   const r=await FORMS[fm.dataset.form](Object.fromEntries(new FormData(fm)));if(r===false)return;
@@ -769,7 +781,7 @@ document.addEventListener('submit',async e=>{const fm=e.target.closest('form[dat
 
 render();
 /* ===== Tự động cập nhật ===== */
-const APP_VER='17';
+const APP_VER='18';
 let swReg=null;
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
 let lastCheck=0;
