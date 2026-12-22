@@ -1,5 +1,5 @@
 // Service Worker của Bé Heo Hồng – chỉ quản lý cache của chính app này (tiền tố sotay-)
-const C='sotay-v20',PFX='sotay-';
+const C='sotay-v21',PFX='sotay-';
 const CORE=['./','index.html','i18n.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
 const MAS=['chao','cam-xu','bo-tien','tinh-toan','om-xu','an-mung','vi-rong','bat-ngo','suy-nghi','ngu','khich-le','phan-tich','nhan-luong','sieu-thi','qr','bao-ve','tich-luy','nuoi-duong','chinh-phuc','uu-dai','hoc','kiem-soat','yeu-thuong','du-lich','ghi-chep','quy-du-phong','het-no','nhac-nho','lo-lang','mua-qua','mua-nha','thanh-tich','thu-gian','het-tien','chia-se','kiem-tra'].map(n=>'mascot/'+n+'.png');
 const SCOPE=new URL(self.registration.scope).pathname;

@@ -334,8 +334,9 @@ function trend7(){const D=daily(),t=new Date(today()+'T00:00:00');const fx=c=>(S
   return `<div class="bars"><div class="lim" style="bottom:${17+lim/mx*90}px"><span>${T('hạn mức')} ${fmtK(lim)}</span></div>${days.map(d=>`<div class="c"><em>${d.v?fmtK(d.v):''}</em><i class="${d.v>lim?'over':d.x===today()?'td':''}" style="height:${Math.max(2,d.v/mx*90)}px"></i><span>${d.x===today()?T('Nay'):WD[d.d.getDay()]}</span></div>`).join('')}</div>
   <p class="note" style="margin:6px 0 0">${T('Chỉ tính các mục linh hoạt. Cột cam đậm = vượt hạn mức ngày.')}</p>`;}
 // Trạng thái một khoản nợ trong kỳ k, tính từ TỔNG số đã trả trong kỳ (theo ngày trả) so với số phải trả kỳ đó
+const TAIL=d=>Math.max(1000,Math.round(d.monthly*.02)); // phần dư cuối nhỏ hơn mức này thì gộp vào kỳ cuối
 function dueState(d,k=curKey()){const paid=S.payments.filter(p=>p.debtId===d.id&&cycleKey(p.date)===k).reduce((a,p)=>a+p.amount,0);
-  const due=Math.min(d.monthly,Math.max(0,d.remain)+paid);return {paid,due,owe:Math.max(0,due-paid),done:due>0&&paid>=due};}
+  const tot=Math.max(0,d.remain)+paid,due=tot-d.monthly>0&&tot-d.monthly<TAIL(d)?tot:Math.min(d.monthly,tot);return {paid,due,owe:Math.max(0,due-paid),done:due>0&&paid>=due};}
 function cycleRange(k){const pd=S.payDay||27;const [y,m]=k.split('-').map(Number);return [new Date(y,m-2,pd),new Date(y,m-1,pd-1)];}
 const prevKey=k=>{let [y,m]=k.split('-').map(Number);m--;if(m<1){m=12;y--;}return y+'-'+pad(m);};
 function daily(){ // số tiền còn được tiêu mỗi ngày cho các mục linh hoạt
@@ -358,7 +359,7 @@ function occurrences(d,max=24){ // các kỳ còn lại của một khoản nợ
   if(d.from&&d.from>k)k=d.from;
   else{const st=dueState(d,k);if(st.done)k=nextKey(k);
     else if(st.paid>0){const a=Math.min(st.owe,rem);rem-=a;out.push({date:rem<=0&&d.lastDate?new Date(d.lastDate+'T00:00:00'):dueDateOf(k,d.day),amount:a,debt:d,partial:true,last:rem<=0});k=nextKey(k);}}
-  const n=Math.ceil(rem/d.monthly-1e-9);
+  let n=Math.ceil(rem/d.monthly-1e-9);if(n>1&&rem-d.monthly*(n-1)<TAIL(d))n--; // không sinh kỳ lẻ vài trăm đồng
   for(let i=0;i<n&&out.length<max;i++){const last=i===n-1;
     out.push({date:last&&d.lastDate?new Date(d.lastDate+'T00:00:00'):dueDateOf(k,d.day),amount:last?rem-d.monthly*i:d.monthly,debt:d,last});k=nextKey(k);}
   return out.slice(0,max);}
@@ -470,6 +471,7 @@ function vDebt(){
     <input name="name" placeholder="${T('Tên khoản nợ')}" required>
     <div class="two"><input name="remain" placeholder="${T('Còn phải trả (vd 2.5tr)')}" required inputmode="decimal"><input name="monthly" placeholder="${T('Trả mỗi kỳ')}" inputmode="decimal"></div>
     <div class="two"><input name="day" type="number" min="0" max="31" placeholder="${T('Ngày đến hạn')}"><select name="group"><option value="app">${T('Có lãi')}</option><option value="personal">${T('Cá nhân 0%')}</option></select></div>
+    <label class="note">${T('Bắt đầu trả từ kỳ')}<select name="from">${(()=>{let o='',x=curKey();for(let i=0;i<13;i++,x=nextKey(x))o+=`<option value="${x}">${i===0?T('Kỳ này')+' · ':''}${cycleLabel(x)}</option>`;return o;})()}</select></label>
     <button class="btn">${T('Thêm')}</button></form><p class="note">${T('Nếu phải vay thêm, hãy ghi lý do vào Ghi chú để đánh giá lại kế hoạch.')}</p></div>`;
 }
 let selDay=null,calKey=null; // calKey: kỳ đang xem trên lịch (null = kỳ hiện tại)
@@ -742,7 +744,7 @@ const FORMS={
     if(!(remain>0)){toast(T('Số còn phải trả phải là số tiền hợp lệ lớn hơn 0'),1);return false;}
     if(Number.isNaN(monthly)){toast(T('Số trả mỗi kỳ không hợp lệ'),1);return false;}
     if(!(Number.isInteger(day)&&day>=0&&day<=31)){toast(T('Ngày đến hạn từ 1 đến 31'),1);return false;}
-    S.debts.push({id:uid(),name:f.name.trim(),remain,monthly,day,group:f.group==='personal'?'personal':'app',note:''});return T('Đã thêm');},
+    const nd={id:uid(),name:f.name.trim(),remain,monthly,day,group:f.group==='personal'?'personal':'app',note:''};if(/^\d{4}-\d{2}$/.test(f.from||'')&&f.from>curKey())nd.from=f.from;S.debts.push(nd);return T('Đã thêm');},
   async addFund(f){const a=moneyIn(f.amount,{empty:NaN,neg:true});if(!a){toast(T('Số tiền không hợp lệ (vd 500k, -200k)'),1);return false;}const fu=S.funds[f.fund];if(!fu)return false;
     if(a<0&&-a>fu.balance){toast(`${fu.name} ${T('chỉ còn')} ${fmt(fu.balance)}${T('đ – không rút được')} ${fmt(-a)}đ`);return false;}
     if(a<0&&!await confirmBox(f.fund==='dp'?T('Rút ')+fmt(-a)+T('đ từ quỹ dự phòng – đây có thực sự là khẩn cấp?'):T('Rút ')+fmt(-a)+T('đ từ ')+fu.name+'?',T('Rút')))return false;
@@ -784,7 +786,7 @@ document.addEventListener('submit',async e=>{const fm=e.target.closest('form[dat
 
 render();
 /* ===== Tự động cập nhật ===== */
-const APP_VER='20';
+const APP_VER='21';
 let swReg=null;
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
 let lastCheck=0;
